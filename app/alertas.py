@@ -106,7 +106,8 @@ def main(enviar_telegram: bool = True, prueba: bool = False) -> pd.DataFrame:
 
     Args:
         enviar_telegram: Si es False, solo procesa (útil para tests).
-        prueba: Manda además un mensaje de estado aunque no haya focos.
+        prueba: Manda además un resumen de las últimas 24 h aunque no haya
+            focos (corrida diaria y corridas manuales).
     """
     riesgo = dict(np.load(RIESGO, allow_pickle=False))
     crudos = focos_recientes(os.environ["FIRMS_MAP_KEY"])
@@ -121,10 +122,12 @@ def main(enviar_telegram: bool = True, prueba: bool = False) -> pd.DataFrame:
           f"Argentina: {len(df)} · nuevos: {len(nuevos)} · alarmas: "
           f"{(nuevos.nivel == 'ALARMA').sum()}")
     if enviar_telegram and prueba:
-        enviar(f"✅ PatagonIA conectado.\nÚltimas 24 h ({fuente}): "
-               f"{len(crudos)} focos en la caja de la Patagonia, {len(df)} en "
-               f"zonas analizadas de la Argentina, {(df.nivel == 'ALARMA').sum()} "
-               f"en riesgo alto.\nRiesgo vigente: {riesgo['mes']}.",
+        enviar(f"✅ PatagonIA activo · resumen de las últimas 24 h\n"
+               f"Satélite: {fuente}\n"
+               f"Focos en la Patagonia (con Chile): {len(crudos)}\n"
+               f"En zonas analizadas de la Argentina: {len(df)}\n"
+               f"En zonas de riesgo alto: {(df.nivel == 'ALARMA').sum()}\n"
+               f"Pronóstico vigente: {riesgo['mes']}",
                os.environ["TELEGRAM_TOKEN"], os.environ["TELEGRAM_CHAT_ID"])
     if enviar_telegram and len(nuevos):
         token, chat = os.environ["TELEGRAM_TOKEN"], os.environ["TELEGRAM_CHAT_ID"]
@@ -144,4 +147,4 @@ def main(enviar_telegram: bool = True, prueba: bool = False) -> pd.DataFrame:
 
 if __name__ == "__main__":
     import sys
-    main(prueba="--prueba" in sys.argv)
+    main(prueba="--resumen" in sys.argv)

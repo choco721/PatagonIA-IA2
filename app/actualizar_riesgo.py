@@ -1,7 +1,8 @@
 """PatagonIA · actualización mensual del mapa de riesgo.
 
-Corre una vez por mes (GitHub Actions, día 5) y produce el pronóstico del mes
-en curso con los datos de los 6 meses anteriores:
+Corre una vez por mes (GitHub Actions, día 3) y produce el pronóstico del mes
+en curso con los datos de los 6 meses anteriores. Solo descarga los meses que
+todavía no están en el cubo histórico (salida/focos_mensuales.npz):
 
 1. Focos: FIRMS (API por área, de a 5 días): la versión estándar
    VIIRS_SNPP_SP donde ya está publicada y, después, la de tiempo casi real
@@ -135,6 +136,8 @@ def pronosticar(focos_nuevos: np.ndarray, clima_nuevo: np.ndarray | None,
     """Agrega los meses nuevos al cubo, predice y guarda el mapa."""
     import tensorflow as tf
     h = np.load(HIST / "focos_mensuales.npz")
+    if not meses:                                 # nada nuevo: forma vacía
+        focos_nuevos = np.zeros((0,) + h["focos"].shape[1:], h["focos"].dtype)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         np.savez(tmp / "focos_mensuales.npz",
@@ -181,12 +184,17 @@ def pronosticar(focos_nuevos: np.ndarray, clima_nuevo: np.ndarray | None,
 def main() -> None:
     """Pronóstico del mes en curso."""
     hoy = date.today()
-    meses = meses_previos(hoy)
+    ya = set(np.load(HIST / "focos_mensuales.npz")["meses"].tolist())
+    # Solo los meses que faltan en la historia (no se duplican meses).
+    meses = [m for m in meses_previos(hoy) if m not in ya]
+    print(f"Último mes en la historia: {max(ya)} · meses a descargar: "
+          f"{', '.join(meses) or 'ninguno'}")
     corrida = json.loads((AQUI / "modelo" / "metricas.json").read_text())[
         "corrida"]
-    focos = a_grilla(focos_firms(os.environ["FIRMS_MAP_KEY"], meses), meses)
-    clima = clima_power(meses) if ("_clima" in corrida or "_anom" in corrida) \
-        else None
+    focos = (a_grilla(focos_firms(os.environ["FIRMS_MAP_KEY"], meses), meses)
+             if meses else None)
+    con_clima = "_clima" in corrida or "_anom" in corrida
+    clima = clima_power(meses) if (con_clima and meses) else None
     pronosticar(focos, clima, meses, f"{hoy:%Y-%m}", corrida)
 
 
