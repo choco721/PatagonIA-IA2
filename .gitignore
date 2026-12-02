@@ -1,0 +1,8 @@
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+.streamlit/secrets.toml
+.env
+*.pyc
+salida/clima_mensual.npz
+archivo_hasta_2023/
