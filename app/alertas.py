@@ -52,7 +52,9 @@ def focos_recientes(map_key: str, dias: int = 1) -> pd.DataFrame:
                f"{map_key}/{fuente}/{caja}/{dias}")
         r = requests.get(url, timeout=120)
         if r.ok and r.text.startswith("latitude"):
-            return pd.read_csv(io.StringIO(r.text))
+            df = pd.read_csv(io.StringIO(r.text))
+            df.attrs["fuente"] = fuente
+            return df
     raise RuntimeError(f"FIRMS respondió: {r.text[:200]}")
 
 
@@ -99,16 +101,31 @@ def enviar(texto: str, token: str, chat_id: str) -> None:
     r.raise_for_status()
 
 
-def main(enviar_telegram: bool = True) -> pd.DataFrame:
-    """Ciclo completo; devuelve los focos nuevos procesados."""
+def main(enviar_telegram: bool = True, prueba: bool = False) -> pd.DataFrame:
+    """Ciclo completo; devuelve los focos nuevos procesados.
+
+    Args:
+        enviar_telegram: Si es False, solo procesa (útil para tests).
+        prueba: Manda además un mensaje de estado aunque no haya focos.
+    """
     riesgo = dict(np.load(RIESGO, allow_pickle=False))
-    df = ubicar(focos_recientes(os.environ["FIRMS_MAP_KEY"]), riesgo)
+    crudos = focos_recientes(os.environ["FIRMS_MAP_KEY"])
+    fuente = crudos.attrs.get("fuente", "?")
+    df = ubicar(crudos, riesgo)
+    print(f"Fuente: {fuente} · focos en la caja de la Patagonia (sin filtrar): "
+          f"{len(crudos)}")
     avisados = set(json.loads(YA_AVISADOS.read_text())) \
         if YA_AVISADOS.exists() else set()
     nuevos = df[~df.id.isin(avisados)].sort_values("riesgo", ascending=False)
     print(f"{datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC · focos en "
           f"Argentina: {len(df)} · nuevos: {len(nuevos)} · alarmas: "
           f"{(nuevos.nivel == 'ALARMA').sum()}")
+    if enviar_telegram and prueba:
+        enviar(f"✅ PatagonIA conectado.\nÚltimas 24 h ({fuente}): "
+               f"{len(crudos)} focos en la caja de la Patagonia, {len(df)} en "
+               f"zonas analizadas de la Argentina, {(df.nivel == 'ALARMA').sum()} "
+               f"en riesgo alto.\nRiesgo vigente: {riesgo['mes']}.",
+               os.environ["TELEGRAM_TOKEN"], os.environ["TELEGRAM_CHAT_ID"])
     if enviar_telegram and len(nuevos):
         token, chat = os.environ["TELEGRAM_TOKEN"], os.environ["TELEGRAM_CHAT_ID"]
         # Para no saturar el canal: todas las alarmas y hasta 5 avisos.
@@ -126,4 +143,5 @@ def main(enviar_telegram: bool = True) -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(prueba="--prueba" in sys.argv)
